@@ -9,6 +9,7 @@ import Deployments from "./pages/Deployments";
 import Workers from "./pages/Workers";
 import Logs from "./pages/Logs";
 import NewDeployment from "./pages/NewDeployment";
+import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
             <Route path="/workers" element={<Workers />} />
             <Route path="/logs" element={<Logs />} />
             <Route path="/deploy" element={<NewDeployment />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AppLayout>

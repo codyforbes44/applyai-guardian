@@ -1,7 +1,5 @@
 // API service layer with mock data fallbacks
 
-const API_BASE_URL = localStorage.getItem("codex_api_base_url") || "";
-
 export function setApiBaseUrl(url: string) {
   localStorage.setItem("codex_api_base_url", url);
 }
@@ -11,8 +9,9 @@ export function getApiBaseUrl() {
 }
 
 async function apiFetch<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  if (!API_BASE_URL) throw new Error("API base URL not configured");
-  const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) throw new Error("API base URL not configured");
+  const res = await fetch(`${baseUrl}${endpoint}`, {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
@@ -156,3 +155,88 @@ export const DEPLOYMENT_STEPS = [
   "Deploy Helm chart",
   "Verify deployment health",
 ];
+
+// ─── API Service Functions (with mock fallback) ─────
+
+let mockFallbackWarned = false;
+
+function warnMockFallback() {
+  if (!mockFallbackWarned) {
+    mockFallbackWarned = true;
+    console.warn("[Codex] Using mock data — configure API base URL in Settings");
+  }
+}
+
+export async function fetchOverview(): Promise<SystemOverview> {
+  try {
+    return await apiFetch<SystemOverview>("/api/overview");
+  } catch {
+    warnMockFallback();
+    return mockOverview;
+  }
+}
+
+export async function fetchActivity(): Promise<ActivityEvent[]> {
+  try {
+    return await apiFetch<ActivityEvent[]>("/api/activity");
+  } catch {
+    warnMockFallback();
+    return mockActivity;
+  }
+}
+
+export async function fetchDeployments(): Promise<Deployment[]> {
+  try {
+    return await apiFetch<Deployment[]>("/api/deployments");
+  } catch {
+    warnMockFallback();
+    return mockDeployments;
+  }
+}
+
+export async function fetchWorkers(): Promise<Worker[]> {
+  try {
+    return await apiFetch<Worker[]>("/api/workers");
+  } catch {
+    warnMockFallback();
+    return mockWorkers;
+  }
+}
+
+export async function fetchLogs(source?: string): Promise<LogEntry[]> {
+  try {
+    const query = source && source !== "all" ? `?source=${source}` : "";
+    return await apiFetch<LogEntry[]>(`/api/logs${query}`);
+  } catch {
+    warnMockFallback();
+    return generateMockLogs(20, source === "all" ? undefined : source);
+  }
+}
+
+export async function triggerDeployment(config: {
+  environment: string;
+  gpuCount: string;
+  autoScaling: boolean;
+}): Promise<{ id: string; status: string }> {
+  return apiFetch("/api/deployments", {
+    method: "POST",
+    body: JSON.stringify(config),
+  });
+}
+
+export async function restartWorker(id: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/workers/${id}/restart`, { method: "POST" });
+}
+
+export async function stopWorker(id: string): Promise<{ ok: boolean }> {
+  return apiFetch(`/api/workers/${id}/stop`, { method: "POST" });
+}
+
+export async function testConnection(): Promise<boolean> {
+  try {
+    await apiFetch<SystemOverview>("/api/overview");
+    return true;
+  } catch {
+    return false;
+  }
+}

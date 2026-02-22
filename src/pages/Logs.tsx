@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { generateMockLogs, type LogLevel } from "@/lib/api";
+import { fetchLogs, type LogEntry, type LogLevel } from "@/lib/api";
 import { Pause, Play, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 
 const levelColors: Record<LogLevel, string> = {
   INFO: "text-foreground",
@@ -23,21 +24,33 @@ const sources = [
 ];
 
 export default function Logs() {
-  const [logs, setLogs] = useState(() => generateMockLogs(50));
+  const [logs, setLogs] = useState<LogEntry[]>([]);
   const [source, setSource] = useState("all");
   const [search, setSearch] = useState("");
   const [paused, setPaused] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Simulate streaming logs
+  const { data: newLogs } = useQuery({
+    queryKey: ["logs", source],
+    queryFn: () => fetchLogs(source),
+    refetchInterval: paused ? false : 3000,
+  });
+
+  // Append new logs
   useEffect(() => {
-    if (paused) return;
-    const interval = setInterval(() => {
-      const newLog = generateMockLogs(1, source === "all" ? undefined : source)[0];
-      setLogs((prev) => [...prev.slice(-200), newLog]);
-    }, 2000);
-    return () => clearInterval(interval);
-  }, [paused, source]);
+    if (newLogs && newLogs.length > 0) {
+      setLogs((prev) => {
+        const combined = [...prev, ...newLogs];
+        return combined.slice(-200);
+      });
+    }
+  }, [newLogs]);
+
+  // Reset logs when source changes
+  const handleSourceChange = useCallback((val: string) => {
+    setSource(val);
+    setLogs([]);
+  }, []);
 
   // Auto-scroll
   useEffect(() => {
@@ -60,7 +73,7 @@ export default function Logs() {
       </div>
 
       <div className="flex gap-3 items-center">
-        <Select value={source} onValueChange={setSource}>
+        <Select value={source} onValueChange={handleSourceChange}>
           <SelectTrigger className="w-44 bg-card border-border">
             <SelectValue />
           </SelectTrigger>

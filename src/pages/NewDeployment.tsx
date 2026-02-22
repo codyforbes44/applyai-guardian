@@ -6,8 +6,10 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import { DEPLOYMENT_STEPS } from "@/lib/api";
+import { DEPLOYMENT_STEPS, triggerDeployment, getApiBaseUrl } from "@/lib/api";
 import { AlertTriangle, Rocket, Check, Loader2 } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 export default function NewDeployment() {
   const [environment, setEnvironment] = useState("staging");
@@ -17,12 +19,17 @@ export default function NewDeployment() {
   const [currentStep, setCurrentStep] = useState(-1);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const startDeployment = () => {
-    setConfirmOpen(false);
-    setDeploying(true);
-    setCurrentStep(0);
+  const deployMutation = useMutation({
+    mutationFn: triggerDeployment,
+    onSuccess: () => {
+      toast.success("Deployment triggered via API");
+    },
+    onError: () => {
+      // API not available, already running simulated steps
+    },
+  });
 
-    // Simulate step-by-step progress
+  const simulateSteps = () => {
     let step = 0;
     const interval = setInterval(() => {
       step++;
@@ -33,6 +40,22 @@ export default function NewDeployment() {
         setCurrentStep(step);
       }
     }, 1500);
+  };
+
+  const startDeployment = () => {
+    setConfirmOpen(false);
+    setDeploying(true);
+    setCurrentStep(0);
+
+    const hasApi = !!getApiBaseUrl();
+    if (hasApi) {
+      deployMutation.mutate(
+        { environment, gpuCount, autoScaling },
+        { onSettled: simulateSteps }
+      );
+    } else {
+      simulateSteps();
+    }
   };
 
   const isComplete = currentStep >= DEPLOYMENT_STEPS.length;
