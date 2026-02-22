@@ -1,57 +1,73 @@
 
-# Architect Codex AI — Deployment Control Panel
 
-A dark, terminal-aesthetic web dashboard for managing and monitoring your Codex AI infrastructure via REST APIs.
+# Connect Control Panel to Real REST API
 
----
+## Overview
+Refactor the control panel to fetch live data from your REST API endpoints, with a Settings page to configure the API base URL, and graceful fallback to mock data when the API is unreachable.
 
-## Pages & Layout
+## Expected API Contract
 
-### Sidebar Navigation (always visible)
-- Dark sidebar with monospace branding "CODEX AI"
-- Links: Dashboard, Deployments, Workers, Logs, New Deployment
-- Collapsible to icon-only mini mode
+The control panel will expect these endpoints from your backend:
 
-### 1. Dashboard (Home)
-- **System overview cards**: Total deployments, active workers, GPU utilization, uptime
-- **Recent activity feed**: Latest deployment events and alerts
-- **Health status indicators**: Green/yellow/red dots for each subsystem (Terraform, Helm, Master, Workers)
+```text
+GET  {BASE_URL}/api/overview        -> SystemOverview
+GET  {BASE_URL}/api/activity        -> ActivityEvent[]
+GET  {BASE_URL}/api/deployments     -> Deployment[]
+GET  {BASE_URL}/api/workers         -> Worker[]
+GET  {BASE_URL}/api/logs?source=... -> LogEntry[]
+POST {BASE_URL}/api/deployments     -> { id, status } (trigger new deployment)
+POST {BASE_URL}/api/workers/{id}/restart -> { ok }
+POST {BASE_URL}/api/workers/{id}/stop    -> { ok }
+```
 
-### 2. Deployments List & Status
-- Table showing all deployments with columns: ID, status (running/failed/completed), started at, duration, triggered by
-- Color-coded status badges (green = running, red = failed, amber = deploying)
-- Click a row to expand inline details: Terraform plan summary, Helm release info, error messages
-- Filter by status, search by ID
+All responses should return JSON matching the existing TypeScript types already defined in `src/lib/api.ts`.
 
-### 3. Worker Management
-- Card grid showing each worker: GPU index, status, memory usage, uptime
-- Actions per worker: Restart, Stop, View Logs
-- Visual GPU assignment map showing which workers are on which GPUs
-- Bulk actions: restart all, stop all
+## Changes
 
-### 4. Live Logs Viewer
-- Terminal-style log viewer with dark background and monospace green/white text
-- Dropdown to select log source: Master, Worker GPU 0, Worker GPU 1, etc.
-- Auto-scroll with pause button
-- Search/filter within logs
-- Log level highlighting (ERROR in red, WARN in yellow, INFO in white)
+### 1. Refactor `src/lib/api.ts` -- API service functions
+- Keep all existing types and mock data unchanged
+- Add async functions: `fetchOverview()`, `fetchActivity()`, `fetchDeployments()`, `fetchWorkers()`, `fetchLogs(source?)`, `triggerDeployment(config)`, `restartWorker(id)`, `stopWorker(id)`
+- Each function tries the real API first; if the base URL is empty or the request fails, it falls back to mock data and shows a toast warning
+- Use the existing `apiFetch` helper (already reads base URL from localStorage)
 
-### 5. Trigger New Deployment
-- Form with configuration options: environment (staging/production), GPU count, auto-scaling toggle
-- "Deploy" button with confirmation dialog warning about HIGH-RISK and cloud costs
-- Deployment progress stepper showing the 10 steps from your script
-- Real-time status updates as the deployment proceeds
+### 2. Create `src/pages/Settings.tsx` -- API configuration page
+- Input field for the REST API base URL (saved to localStorage)
+- "Test Connection" button that calls `GET /api/overview` and shows success/failure
+- Add a "Settings" link (gear icon) to the sidebar
 
----
+### 3. Update `src/pages/Dashboard.tsx` -- use React Query
+- Replace direct `mockOverview` / `mockActivity` imports with `useQuery` calls to `fetchOverview()` and `fetchActivity()`
+- Add loading skeletons and error states
+- Auto-refresh every 30 seconds via `refetchInterval`
 
-## Design
-- **Dark terminal aesthetic**: Near-black backgrounds (#0a0a0a), monospace fonts, green accent color (#00ff88)
-- Subtle scan-line or grid texture for the ops/hacker feel
-- Glowing status indicators and pulsing animations for active processes
-- All data tables use monospace font with tight spacing
+### 4. Update `src/pages/Deployments.tsx` -- use React Query
+- Replace `mockDeployments` with `useQuery` for `fetchDeployments()`
+- Add loading/error states
+- Auto-refresh every 15 seconds
 
-## Data
-- All panels fetch from your existing REST APIs
-- Configurable API base URL (set once in settings)
-- Loading skeletons and error states for all API calls
-- Auto-refresh with configurable polling interval
+### 5. Update `src/pages/Workers.tsx` -- use React Query + mutations
+- Replace `mockWorkers` with `useQuery` for `fetchWorkers()`
+- Wire Restart/Stop buttons to `useMutation` calls to `restartWorker(id)` / `stopWorker(id)`
+- Auto-refresh every 10 seconds
+
+### 6. Update `src/pages/Logs.tsx` -- use React Query
+- Replace `generateMockLogs` with `useQuery` for `fetchLogs(source)`
+- Poll every 3 seconds (replaces the current `setInterval` mock streaming)
+- Append new logs to existing state for streaming feel
+
+### 7. Update `src/pages/NewDeployment.tsx` -- use mutation
+- Replace simulated step interval with `useMutation` calling `POST /api/deployments`
+- Poll deployment status to update the step progress in real time
+- Fall back to simulated steps if API is not configured
+
+### 8. Update sidebar and routing
+- Add Settings route `/settings` in `App.tsx`
+- Add Settings link in `AppSidebar.tsx`
+
+## Technical Details
+
+- **React Query** is already installed -- all data fetching will use `useQuery` / `useMutation` for caching, refetching, and error handling
+- **Mock fallback**: When `API_BASE_URL` is empty or a request fails, functions return mock data so the app always works for demo purposes
+- **No backend needed from Lovable**: The app calls your external REST API directly from the browser (CORS must be enabled on your API server)
+- All existing types (`Deployment`, `Worker`, `LogEntry`, etc.) remain unchanged -- your API just needs to return data matching those shapes
+
