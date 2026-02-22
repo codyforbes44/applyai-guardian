@@ -1,4 +1,4 @@
-import { LayoutDashboard, List, Cpu, Terminal, Rocket } from "lucide-react";
+import { LayoutDashboard, List, Cpu, Terminal, Rocket, Settings } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import {
   Sidebar,
@@ -17,6 +17,7 @@ const items = [
   { title: "Workers", url: "/workers", icon: Cpu },
   { title: "Logs", url: "/logs", icon: Terminal },
   { title: "New Deploy", url: "/deploy", icon: Rocket },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
 export function AppSidebar() {
